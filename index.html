@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trevor Andrew">
+<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b0b08">
 <title>Trevor Andrew · Surf Club Haus</title>
 <style>
@@ -16,6 +20,17 @@
   #start p{margin:0;max-width:320px;opacity:.8;font-size:14px}
   #start button{font:900 22px Impact,"Arial Black",sans-serif;letter-spacing:1px;border:3px solid #0b0b08;border-radius:0;padding:14px 28px;width:260px;color:#0b0b08;background:#b6ff2e;box-shadow:5px 5px 0 #ff2e93;transform:rotate(1.5deg)}
   #start button.alt{background:transparent;color:#f2f0e6;border:2px dashed #f2f0e688;box-shadow:none;font:14px "Courier New",monospace;padding:10px;transform:rotate(-1deg)}
+  @media (orientation:landscape) and (max-height:500px){
+    #start{gap:8px;padding:10px;font-size:12px} #start h1{font-size:34px} #start p{max-width:560px;font-size:11px}
+    #start button{padding:8px 20px;font-size:18px} #start button.alt{padding:6px;font-size:12px}
+    #foot{font-size:9px}
+  }
+  #fsh{font-size:12px;max-width:300px;border:1px dashed #b6ff2e88;padding:8px 10px;color:#b6ff2e;display:none}
+  #start button.alt.mus{border:2px solid #ff2e93;color:#ff2e93;font:900 16px Impact,"Arial Black",sans-serif;letter-spacing:1px}
+  #loopbtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:5;display:none;border:2px solid #f2f0e688;background:#0b0b08aa;color:#f2f0e6;
+    font:900 12px Impact,"Arial Black",sans-serif;letter-spacing:1px;padding:7px 10px;border-radius:0;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  #updbtn{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:6;display:none;border:2px solid #b6ff2e;background:#0b0b08cc;color:#b6ff2e;font:900 12px Impact,"Arial Black",sans-serif;letter-spacing:1px;padding:7px 10px;border-radius:0}
+  #loopbtn.on{background:#ff2e93;color:#0b0b08;border-color:#ff2e93}
   #msg{color:#ff2e93;font-size:13px;min-height:18px}
   #foot{position:fixed;left:0;right:0;bottom:calc(6px + env(safe-area-inset-bottom));text-align:center;color:#f2f0e655;font:11px "Courier New",monospace;pointer-events:none}
 </style>
@@ -24,24 +39,49 @@
 <canvas id="c"></canvas>
 <div id="start">
   <h1>TREVOR <span>ANDREW</span></h1>
-  <p>THE STAGE ON YOUR SCREEN DANCES TO THE ROOM.<br>your mic listens. nothing is recorded or sent.</p>
+  <p>LIVE AT SURF CLUB HAUS.<br>THE STAGE ON YOUR SCREEN DANCES TO THE ROOM.<br>TAP ANYTHING. HOLD TO BUILD, LET GO TO DROP.<br>SLIDE ↕ FILTER · SLIDE ↔ FUZZ · DRAG TREVOR TO STUTTER.<br>your mic listens (and motion, to know when you turn sideways). nothing is recorded or sent.</p>
   <button id="go">PLUG IN ⚡</button>
+  <button id="music" class="alt mus">▶ QUIET IN HERE? PLAY A PUNK LOOP</button>
   <button id="demo" class="alt">No mic? Play demo beat (silent)</button>
+  <div id="fsh"></div>
   <div id="msg"></div>
 </div>
-<div id="foot">unofficial fan visualizer · trevor andrew live at surf club haus · tap screen to flip the lights</div>
+<button id="updbtn">↻ NEW VERSION · TAP</button>
+<button id="loopbtn">♪ PLAY LOOP</button>
+<div id="foot">unofficial fan visualizer · tap · hold &amp; let go · slide ↕ filter · slide ↔ fuzz · drag trevor to stutter · grab a board's nose · pinch</div>
 <script>
 (() => {
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const W = 400, H = 800;
-let s = 1, ox = 0, oy = 0, dpr = 1;
+let ROT = 0, VW = 400, VH = 800, SIDE = 0, sideCand = 0, sideSince = 0;
+let s = 1, ox = 0, oy = 0, dpr = 1, VX0 = 0, VX1 = 400, VY0 = 0, VY1 = 800, WIDE = false;
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
-  s = Math.min(innerWidth / W, innerHeight / H);
-  ox = (innerWidth - W * s) / 2; oy = (innerHeight - H * s) / 2;
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  // SIDEWAYS on an upright phone: draw landscape and turn the canvas a quarter turn (works with rotation lock)
+  ROT = innerHeight > innerWidth ? SIDE : 0;  // -1 turned left, 1 turned right
+  VW = ROT ? innerHeight : innerWidth; VH = ROT ? innerWidth : innerHeight;
+  cv.style.cssText = `position:fixed;left:0;top:0;width:${VW}px;height:${VH}px;transform-origin:0 0;transform:${ROT < 0 ? `translate(${innerWidth}px,0) rotate(90deg)` : ROT > 0 ? `translate(0,${innerHeight}px) rotate(-90deg)` : 'none'}`;
+  cv.width = VW * dpr; cv.height = VH * dpr;
+  const ft = document.getElementById('foot'); if (ft) ft.style.display = ROT ? 'none' : '';
+  WIDE = VW > VH * 1.1;
+  if (WIDE) { s = VH / 640; oy = -80 * s; ox = (VW - W * s) / 2; }
+  else { s = Math.min(VW / W, VH / H); ox = (VW - W * s) / 2; oy = (VH - H * s) / 2; }
+  VX0 = -ox / s; VX1 = (VW - ox) / s; VY0 = -oy / s; VY1 = (VH - oy) / s;
+  try { sideBoards(); } catch (_) {}
 }
 addEventListener('resize', resize); resize();
+// gravity tells us the phone is sideways even when rotation lock keeps the page upright
+addEventListener('deviceorientation', e => {
+  if (e.gamma == null) return;
+  const g = e.gamma, b = Math.abs(e.beta || 0);
+  let want = SIDE;
+  if (b < 50 && Math.abs(g) > 60) want = g < 0 ? -1 : 1;
+  else if (Math.abs(g) < 35 || b > 60) want = 0;
+  const now = performance.now();
+  if (want !== sideCand) { sideCand = want; sideSince = now; }
+  if (want !== SIDE && now - sideSince > 300) { SIDE = want; resize(); }
+});
+function askMotion() { try { const r = window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission; if (r) return DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (_) {} return Promise.resolve(); }
 
 // ---------- audio ----------
 let actx, an, freq, mode = null; // 'mic' | 'demo'
@@ -50,15 +90,161 @@ const maxes = { bass: .02, low: .02, mid: .02, high: .02, air: .02, vol: .02 };
 const ranges = { bass: [30, 140], low: [140, 400], mid: [400, 2000], high: [2000, 6000], air: [6000, 14000] };
 let bassAvg = 0, beat = 0, lastBeat = 0, beatCount = 0, palette = 0, palMix = 0;
 
+let hpF = null, lpF = null, fzDry = null, fzWet = null, micSrc = null, loopBuf = null, loopNode = null, loopGain = null, musicOn = false, rendering = null;
+function ensureAudio() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!an) { an = actx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.6; freq = new Uint8Array(an.frequencyBinCount); }
+  return actx.resume();
+}
+function setSession(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (_) {} }
 async function startMic() {
-  actx = new (window.AudioContext || window.webkitAudioContext)();
-  await actx.resume();
+  ensureAudio();
+  setSession('play-and-record');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  const src = actx.createMediaStreamSource(stream);
-  an = actx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.6;
-  src.connect(an);
-  freq = new Uint8Array(an.frequencyBinCount);
+  micSrc = actx.createMediaStreamSource(stream);
+  if (!musicOn) micSrc.connect(an);
   mode = 'mic';
+}
+
+// ---------- the loop: an original ~60 s punk track (176 bpm, E), synthesised; shipped pre-built as loop.m4a ----------
+function renderLoop() {
+  const SR = 22050, BPM = 176, B = 60 / BPM, S16 = B / 4, BAR = B * 4, BARS = 44, LEN = BAR * BARS;
+  const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const oc = new OC(1, Math.ceil(SR * LEN), SR);
+  let seed = 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const comp = oc.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .12;
+  const master = oc.createGain(); master.gain.value = .7; comp.connect(master); master.connect(oc.destination);
+  const nb = oc.createBuffer(1, SR, SR), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const bus = g => { const n = oc.createGain(); n.gain.value = g; n.connect(comp); return n; };
+  const drums = bus(.85), bass = bus(.55);
+  // guitar amp: hard clip -> cab-ish filtering
+  const amp = oc.createWaveShaper(), cv = new Float32Array(2048);
+  for (let i = 0; i < 2048; i++) { const x = i / 1023.5 - 1; cv[i] = Math.tanh(x * 9) * .8; }
+  amp.curve = cv; const cab = oc.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 3600; cab.Q.value = .9;
+  const mid = oc.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.gain.value = 4;
+  const gtr = oc.createGain(); gtr.gain.value = .32; amp.connect(cab); cab.connect(mid); mid.connect(gtr); gtr.connect(comp);
+  const pre = oc.createGain(); pre.gain.value = 1; pre.connect(amp);
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const env = (g, t, a, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); };
+  const kick = t => { const o = oc.createOscillator(), g = oc.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(48, t + .09); env(g, t, .002, 1, .22); o.connect(g); g.connect(drums); o.start(t); o.stop(t + .3); };
+  const snare = (t, v) => {
+    const n = oc.createBufferSource(); n.buffer = nb; const f = oc.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = .6;
+    const g = oc.createGain(); env(g, t, .001, .8 * v, .16); n.connect(f); f.connect(g); g.connect(drums); n.start(t, rnd() * .6); n.stop(t + .2);
+    const o = oc.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(180, t + .05);
+    const og = oc.createGain(); env(og, t, .001, .5 * v, .07); o.connect(og); og.connect(drums); o.start(t); o.stop(t + .1);
+  };
+  const tom = (t, f0) => { const o = oc.createOscillator(), g = oc.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * .6, t + .15); env(g, t, .002, .6, .22); o.connect(g); g.connect(drums); o.start(t); o.stop(t + .3); };
+  const hat = (t, v) => { const n = oc.createBufferSource(); n.buffer = nb; const f = oc.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000;
+    const g = oc.createGain(); env(g, t, .001, .2 * v, .04); n.connect(f); f.connect(g); g.connect(drums); n.start(t, rnd() * .8); n.stop(t + .1); };
+  const crash = t => { const n = oc.createBufferSource(); n.buffer = nb; n.loop = true; const f = oc.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 4500;
+    const g = oc.createGain(); env(g, t, .002, .35, 1.3); n.connect(f); f.connect(g); g.connect(drums); n.start(t); n.stop(t + 1.4); };
+  // power chord (root, fifth, octave) through the amp; palm-muted = short + darker
+  const chord = (t, r, dur, muted) => { [0, 7, 12].forEach(iv => [-6, 6].forEach(det => {
+    const o = oc.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(r + iv); o.detune.value = det;
+    const f = oc.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = muted ? 900 : 5000;
+    const g = oc.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .004);
+    g.gain.setValueAtTime(.16, t + dur * (muted ? .5 : .9)); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(f); f.connect(g); g.connect(pre); o.start(t); o.stop(t + dur + .01); })); };
+  const bassNote = (t, m, dur) => { const o = oc.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m);
+    const f = oc.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+    const g = oc.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .004); g.gain.setValueAtTime(.45, t + dur * .8); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(f); f.connect(g); g.connect(bass); o.start(t); o.stop(t + dur + .01); };
+  // E5 · B5 · C#5 · A5, one bar each
+  const ROOT = [40, 47, 49, 45];
+  for (let bar = 0; bar < BARS; bar++) {
+    const t0 = bar * BAR, r = ROOT[bar % 4];
+    const sec = bar < 2 ? 'intro' : bar < 10 ? 'verse' : bar < 18 ? 'chorus' : bar < 22 ? 'break' : bar < 30 ? 'chorus' : bar < 38 ? 'verse' : 'chorus';
+    const last = bar === BARS - 1, fill = (bar % 8 === 7) || last || bar === 21;
+    if (sec === 'intro') {
+      if (bar === 0) { chord(t0, 40, B * 2, false); crash(t0); }
+      for (let st = bar === 0 ? 8 : 0; st < 16; st++) { const t = t0 + st * S16;
+        if (bar === 1 && st >= 8) snare(t, .5 + (st - 8) * .06); else if (st % 2 === 0) tom(t, bar === 0 ? 180 - st * 4 : 140 - st * 3); }
+      if (bar === 1) for (let e = 0; e < 4; e++) bassNote(t0 + e * B, 40, B * .9);
+      continue;
+    }
+    if (sec !== 'break') for (let e = 0; e < 8; e++) {  // eighth-note downstrokes, punk style
+      const t = t0 + e * B / 2;
+      chord(t, r + 12, B / 2, sec === 'verse');
+      bassNote(t, r, B / 2 * .92);
+    } else { for (let e = 0; e < 8; e++) bassNote(t0 + e * B / 2, e % 4 === 3 ? r + 7 : r, B / 2 * .9); }
+    for (let st = 0; st < 16; st++) {
+      const t = t0 + st * S16;
+      if (fill && st >= 12) { snare(t, .55 + (st - 12) * .12); if (st === 12) tom(t, 120); continue; }
+      if (sec === 'chorus') {  // skank beat: kick on the beat, snare on the "and"
+        if (st % 4 === 0) kick(t); if (st % 4 === 2) snare(t, 1);
+        if (st % 2 === 0) hat(t, st % 4 === 0 ? 1 : .6);
+        if (st === 0 && bar % 2 === 0) crash(t);
+      } else if (sec === 'verse') {
+        if (st === 0 || st === 8 || st === 10) kick(t); if (st === 4 || st === 12) snare(t, 1);
+        if (st % 2 === 0) hat(t, st % 4 === 0 ? 1 : .55);
+      } else {  // break: kick + hats, building
+        if (st % 4 === 0) kick(t); if (st % 2 === 0) hat(t, .5 + (bar - 18) * .12);
+      }
+    }
+  }
+  return oc.startRendering();
+}
+// ---- scratching the loop: grains of the track follow the finger; tap = spin-back ----
+let revBuf = null, loopT0 = 0, scratchPos = 0, scrGain = null, lastScr = 0;
+const loopPos = () => (((actx.currentTime - loopT0) % LOOP_LEN) + LOOP_LEN) % LOOP_LEN;
+function needRev() {
+  if (revBuf || !loopBuf) return;
+  const n = loopBuf.length, a = loopBuf.getChannelData(0); revBuf = actx.createBuffer(1, n, loopBuf.sampleRate);
+  const b = revBuf.getChannelData(0); for (let i = 0; i < n; i++) b[i] = a[n - 1 - i];
+}
+function scrOut() { if (!scrGain) { scrGain = actx.createGain(); scrGain.gain.value = 1; scrGain.connect(actx.destination); scrGain.connect(an); } return scrGain; }
+function scratchBegin() {
+  if (!musicOn) return; needRev(); scratchPos = loopPos(); lastScr = performance.now();
+  loopGain.gain.setTargetAtTime(.3, actx.currentTime, .03);
+}
+function scratchGrain(dx) {
+  if (!musicOn || !revBuf) return;
+  const now = performance.now(), dt = Math.max(8, now - lastScr); lastScr = now;
+  const sec = dx * 0.006, from = scratchPos; scratchPos = (scratchPos + sec + LOOP_LEN) % LOOP_LEN;
+  const rate = Math.min(3, Math.max(.25, Math.abs(sec) / (dt / 1000)));
+  const fwd = dx > 0, src = actx.createBufferSource(); src.buffer = fwd ? loopBuf : revBuf; src.playbackRate.value = rate;
+  const g = actx.createGain(), t = actx.currentTime, d = Math.min(.12, dt / 1000 * 1.5 + .025);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.95, t + .006); g.gain.setValueAtTime(.95, t + d - .012); g.gain.linearRampToValueAtTime(0, t + d);
+  src.connect(g); g.connect(scrOut());
+  const off = fwd ? from : LOOP_LEN - from;
+  src.start(t, Math.max(0, Math.min(loopBuf.duration - .3, off))); src.stop(t + d + .02);
+}
+function scratchEnd() { if (musicOn && loopGain) loopGain.gain.setTargetAtTime(.9, actx.currentTime, .08); }
+function spinback() {  // tape stop: the track winds down to a halt, then slams back in
+  if (!musicOn || !loopBuf) return;
+  const t = actx.currentTime, src = actx.createBufferSource(), g = actx.createGain();
+  src.buffer = loopBuf; src.playbackRate.setValueAtTime(1, t); src.playbackRate.exponentialRampToValueAtTime(.05, t + .7);
+  g.gain.setValueAtTime(.95, t); g.gain.setValueAtTime(.95, t + .55); g.gain.linearRampToValueAtTime(0, t + .75);
+  src.connect(g); g.connect(scrOut()); src.start(t, loopPos()); src.stop(t + .8);
+  loopGain.gain.setTargetAtTime(.03, t, .01); loopGain.gain.setTargetAtTime(.9, t + .8, .05);
+}
+let starting = false;
+async function musicStart() {
+  if (starting || musicOn) return; starting = true;
+  ensureAudio();
+  if (!micSrc) setSession('playback');
+  loopBtn.textContent = '♪ LOADING…';
+  if (!loopBuf) loopBuf = await rendering;
+  if (micSrc) try { micSrc.disconnect(); } catch (_) {}
+  loopGain = actx.createGain(); loopGain.gain.value = .9;
+  loopNode = actx.createBufferSource(); loopNode.buffer = loopBuf; loopNode.loop = true; loopNode.loopStart = 0; loopNode.loopEnd = Math.min(LOOP_LEN, loopBuf.duration);
+  // DJ filter on the loop: high-pass then low-pass, both steered by the slide-up/down gesture
+  hpF = actx.createBiquadFilter(); hpF.type = 'highpass'; hpF.frequency.value = 20; hpF.Q.value = 2.5;
+  lpF = actx.createBiquadFilter(); lpF.type = 'lowpass'; lpF.frequency.value = 20000; lpF.Q.value = 2.5;
+  fzDry = actx.createGain(); fzWet = actx.createGain(); fzWet.gain.value = 0;
+  const sh = actx.createWaveShaper(), cv = new Float32Array(1024);
+  for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = (1 + 60) * x / (1 + 60 * Math.abs(x)) * .55; }
+  sh.curve = cv; sh.oversample = '2x';
+  loopNode.connect(hpF); hpF.connect(lpF); lpF.connect(fzDry); lpF.connect(sh); sh.connect(fzWet); fzDry.connect(loopGain); fzWet.connect(loopGain); loopGain.connect(actx.destination); loopGain.connect(an);
+  loopNode.start(); loopT0 = actx.currentTime; musicOn = true; mode = 'mic'; starting = false;
+  loopBtn.textContent = '♪ LOOP ON · TAP FOR ROOM'; loopBtn.classList.add('on');
+}
+function musicStop() {
+  try { loopNode.stop(); loopGain.disconnect(); } catch (_) {}
+  musicOn = false;
+  if (micSrc) { micSrc.connect(an); mode = 'mic'; loopBtn.textContent = '♪ PLAY LOOP'; }
+  else { mode = 'demo'; loopBtn.textContent = '♪ PLAY LOOP'; }
+  loopBtn.classList.remove('on');
 }
 function readMic() {
   an.getByteFrequencyData(freq);
@@ -73,7 +259,7 @@ function readMic() {
 }
 const raw = { bass: 0, low: 0, mid: 0, high: 0, air: 0, vol: 0 };
 function readDemo(t) {
-  const bpm = 96, ph = (t * bpm / 60) % 1, ph2 = (t * bpm / 30) % 1;
+  const bpm = 176, ph = (t * bpm / 60) % 1, ph2 = (t * bpm / 30) % 1;
   raw.bass = Math.exp(-ph * 7) * .9 + .05;
   raw.low = Math.exp(-((ph + .5) % 1) * 9) * .6 + .1;
   raw.mid = .35 + .3 * Math.abs(Math.sin(t * 5.3)) * (Math.sin(t * .7) > -.3 ? 1 : .2);
@@ -100,12 +286,13 @@ function analyse(t) {
 }
 
 // ---------- palette (the room swings pink <-> blue) ----------
-const PAL = [
-  { wall: [45, 125, 55], wallDark: [6, 22, 10], haze: [182, 255, 46], ceil: [30, 60, 30] },
-  { wall: [220, 40, 130], wallDark: [28, 2, 18], haze: [255, 46, 147], ceil: [80, 14, 50] }
-];
+let HUE = 140;
+function hsl2rgb(h, sat, l) { h = ((h % 360) + 360) % 360 / 360; const q = l < .5 ? l * (1 + sat) : l + sat - l * sat, p = 2 * l - q;
+  const f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < .5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(v => Math.round(v * 255)); }
 const lerp = (a, b, k) => a + (b - a) * k;
-const mixC = (k, key) => PAL[0][key].map((v, i) => Math.round(lerp(v, PAL[1][key][i], k)));
+const SPEC = { wall: [0, .65, .26], wallDark: [10, .8, .05], haze: [0, 1, .58], ceil: [-20, .5, .14] };
+const mixC = (k, key) => { const [o, sa, l] = SPEC[key]; return hsl2rgb(HUE + o, sa, l); };
 const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 // ---------- scene pieces ----------
@@ -124,14 +311,28 @@ const boards = [
   { x: 135, y: 430, w: 92, h: 270, c1: '#7fd6c4', c2: '#eef2f0', band: 'low' },
   { x: 265, y: 430, w: 92, h: 270, c1: '#f3dfe8', c2: '#ffc93a', band: 'mid' },
 ];
-boards.forEach(b => { b.hop = 0; b.v = 0; });
+boards.forEach(b => { b.hop = 0; b.v = 0; b.spin = 0; });
+const SIDE_COLS = [['#f3a6c8', '#f3a6c8', true], ['#7fd6c4', '#7fd6c4'], ['#ffc93a', '#f3dfe8'], ['#a98fe0', '#eef2f0', true], ['#d8344a', '#f3dfe8'], ['#bfe8e0', '#bfe8e0', true]];
+const BANDS5 = ['bass', 'low', 'mid', 'high', 'air'];
+function sideBoards() {
+  boards.length = 5;
+  if (!WIDE) return;
+  let n = 0;
+  for (const dir of [-1, 1]) for (let x = dir < 0 ? -60 : 460; dir < 0 ? x > VX0 - 60 : x < VX1 + 60; x += dir * 112) {
+    const [c1, c2, fin] = SIDE_COLS[n % SIDE_COLS.length], tall = n % 2 === 0;
+    boards.push({ x, y: tall ? 385 : 425, w: 94, h: tall ? 330 : 280, c1, c2, fin: !!fin, band: BANDS5[n % 5], hop: 0, v: 0, spin: 0 });
+    n++;
+  }
+}
+sideBoards();
 
 function drawBoard(b, t, k) {
   const e = bands[b.band];
-  b.v += (e * 18 - b.hop) * 0.25; b.v *= 0.7; b.hop += b.v; // springy hop
-  const rot = Math.sin(t * 1.3 + b.x) * 0.03 + (e - .3) * 0.08 * Math.sin(t * 6 + b.x);
+  b.v += (e * 40 - b.hop) * 0.25; b.v *= 0.7; b.hop += b.v; // springy hop
+  const rot = Math.sin(t * 1.3 + b.x) * 0.08 + (e - .2) * 0.35 * Math.sin(t * 6 + b.x) + beat * 0.15 * Math.sin(b.x);
   ctx.save();
-  ctx.translate(b.x, b.y - b.hop + b.h / 2); ctx.rotate(rot); ctx.translate(0, -b.h / 2);
+  const sp = b.spin > 0 ? (1 - b.spin) : 0; b.spin = Math.max(0, b.spin - 0.025);
+  ctx.translate(b.x + (b.ox || 0), b.y + (b.oy || 0) - b.hop + b.h / 2 - Math.sin(sp * Math.PI) * 60); ctx.rotate(rot + (b.ox || 0) * 0.004 + (1 - Math.pow(1 - sp, 3)) * Math.PI * 2 * (b.spin > 0 ? (b.spinDir || 1) : 0)); ctx.translate(0, -b.h / 2);
   const sc = 1 + e * 0.05; ctx.scale(sc, sc);
   ctx.shadowColor = rgb(mixC(k, 'haze'), 0.9); ctx.shadowBlur = 10 + e * 40;
   boardPath(b.w, b.h); ctx.fillStyle = b.c1; ctx.fill();
@@ -161,6 +362,8 @@ let lastShuffle = 0;
 function drawSign(t) {
   if (beatCount !== lastShuffle && beatCount % 4 === 0) { lastShuffle = beatCount; reshuffle(); }
   ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+  if (WIDE) { ctx.translate(200, 178); ctx.scale(1.5, 1.5); ctx.translate(-200, -182); }
+  if (signFlash > .02) { ctx.translate(200, 182); ctx.scale(1 + signFlash * .15, 1 + signFlash * .15); ctx.translate(-200, -182); }
   let x = 200 - (12 * 24 + 2 * 12) / 2;
   cut.forEach((c, i) => {
     if (c.ch === ' ') { x += 12; return; }
@@ -174,7 +377,9 @@ function drawSign(t) {
     x += 24;
   });
   ctx.restore();
+  signFlash *= 0.95;
 }
+
 
 // jungle fronds creeping in from the edges, swaying on the bass
 const FRONDS = [[-10, 140, .9, 1.1], [410, 160, 2.3, 1.0], [-20, 560, .4, 1.3], [420, 600, 2.8, 1.3], [-10, 330, .7, .8], [410, 360, 2.5, .8], [60, 830, -.7, 1.1], [350, 840, -2.4, 1.1]];
@@ -187,7 +392,8 @@ function frond(len, w, col) {
   }
 }
 function drawJungle(t, front) {
-  FRONDS.forEach(([x, y, a, sc], i) => {
+  const extra = WIDE ? [[VX0 - 10, 200, .8, 1.4], [VX1 + 10, 220, 2.4, 1.4], [VX0 - 10, 600, .3, 1.5], [VX1 + 10, 620, 2.9, 1.5]] : [];
+  FRONDS.concat(extra).forEach(([x, y, a, sc], i) => {
     if ((i >= 6) !== front) return;
     ctx.save(); ctx.translate(x, y);
     ctx.rotate(a + Math.sin(t * 1.7 + i) * .06 + bands.bass * .12 * (i % 2 ? 1 : -1)); ctx.scale(sc, sc);
@@ -208,9 +414,9 @@ function drawTags(t) {
     ctx.fillRect(x - 2, y + 6, 2, 14 + (i * 7) % 12); ctx.fillRect(x + 6, y + 4, 2, 8 + (i * 5) % 9);
   });
   ctx.restore();
-  ctx.save(); ctx.translate(200, 142); ctx.rotate(-.03);
+  ctx.save(); ctx.translate(200, WIDE ? 230 : 142); ctx.rotate(-.03);
   ctx.font = 'bold 13px "Courier New",monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#f2f0e6cc';
-  ctx.fillText('— LIVE FROM THE UNDERGROUND —', 0, 0); ctx.restore();
+  ctx.fillText(['— LIVE FROM THE UNDERGROUND —', '— TREVOR ANDREW LIVE —', '— LOUD · FAST · SURF —', '— SURF CLUB HAUS —'][(beatCount >> 4) % 4], 0, 0); ctx.restore();
 }
 
 // photocopy grain
@@ -230,9 +436,9 @@ function beam(x, y, ang, len, spread, color, a) {
 
 function drawCeiling(t, k) {
   const c = mixC(k, 'ceil');
-  ctx.fillStyle = rgb(c.map(v => v * .55)); ctx.fillRect(-200, 0, 800, 120);
+  ctx.fillStyle = rgb(c.map(v => v * .55)); ctx.fillRect(VX0 - 10, 0, VX1 - VX0 + 20, 120);
   ctx.strokeStyle = rgb(c.map(v => v * .35)); ctx.lineWidth = 2;
-  for (let x = -200; x < 600; x += 46) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 8, 120); ctx.stroke(); }
+  for (let x = Math.floor((VX0 - 50) / 46) * 46; x < VX1 + 46; x += 46) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 8, 120); ctx.stroke(); }
   // iridescent streak on the ceiling
   const ir = ctx.createLinearGradient(40, 0, 260, 120);
   ['#ff6ad5', '#ffd36a', '#6affc2', '#6ab8ff'].forEach((col, i) => ir.addColorStop(i / 3, col));
@@ -301,6 +507,7 @@ function drawRug(t, k) {
   ctx.restore();
 }
 
+let plat = 0, lastT = 0, mcJump = 0;
 // MC: cap, shades, yellow striped shirt, baggy jeans, wide stance, corded mic
 function drawMC(t) {
   const bounce = bands.bass * 10 + beat * 6;        // knees dip on the kick
@@ -394,8 +601,23 @@ function drawMC(t) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+function drawStage(t, k) {
+  drawRug(t, k);
+  mcJump = Math.max(0, mcJump - 0.035);
+  const jh = Math.sin(Math.PI * Math.min(1, (1 - mcJump) * 1.2)) * 46 * (mcJump > 0 ? 1 : 0);
+  ctx.save(); ctx.translate(0, -jh); drawMC(t); ctx.restore();
+  const fz = Math.abs(xf);
+  if (fz > .03) {  // the amps redline when you crank the fuzz
+    ctx.globalCompositeOperation = 'lighter';
+    [[105, 590], [295, 590]].forEach(([x, y]) => { const g = ctx.createRadialGradient(x, y, 4, x, y, 90);
+      g.addColorStop(0, `rgba(255,60,30,${fz * .8})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x - 90, y - 90, 180, 180); });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
 function drawCrowd(t) {
-  const heads = [[60, 790, 34], [140, 770, 30], [215, 780, 38], [300, 775, 32], [370, 795, 36]];
+  const base = [[60, 790, 34], [140, 770, 30], [215, 780, 38], [300, 775, 32], [370, 795, 36]], heads = [];
+  for (let off = Math.floor(VX0 / 400) * 400; off < VX1; off += 400) base.forEach(([x, y, r]) => heads.push([x + off, WIDE ? y - 60 : y, r]));
   ctx.fillStyle = '#0a0410';
   heads.forEach(([x, y, r], i) => {
     const b = Math.max(0, Math.sin(t * 6.3 + i * 1.7)) * bands.bass * 10 + beat * 4 * (i % 2);
@@ -409,72 +631,364 @@ function drawCrowd(t) {
 }
 
 let flipT = 0;
-cv.addEventListener('pointerdown', () => { palette ^= 1; flipT = 1; });
+// floor: uplights, lasers on the drops, low fog rolling round the booth
+function drawFloor(t, k) {
+  const hz = mixC(k, 'haze');
+  ctx.globalCompositeOperation = 'lighter';
+  const ups = WIDE ? Array.from({ length: Math.round((VX1 - VX0) / 65) }, (_, i) => VX0 + 32 + i * 65) : [30, 95, 160, 240, 305, 370];
+  ups.forEach((x, i) => {
+    const hue = (HUE + i * 50 + t * 30) % 360, e = bands[['bass', 'low', 'mid', 'mid', 'low', 'bass'][i % 6]];
+    const ang = Math.PI + Math.sin(t * (0.9 + i * .1) + i) * .35;
+    beam(x, 715, ang, 520, 0.05, `hsla(${hue},100%,60%,A)`, 0.1 + e * 0.45 + beat * 0.15);
+  });
+  laserBoost *= 0.97; const lb = Math.max(beat, laserBoost);
+  if (lb > 0.4) {
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI + (i - 4) * 0.16 + Math.sin(t * 2) * .2 - laserAng * .6;
+      ctx.strokeStyle = i % 2 ? `rgba(182,255,46,${lb * .8})` : `rgba(255,46,147,${lb * .8})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(200, 712); ctx.lineTo(200 + Math.sin(a) * 700, 712 + Math.cos(a) * 700); ctx.stroke();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#060608';
+  ups.forEach(x => { ctx.fillRect(x - 12, 706, 24, 14); });
+  ups.forEach((x, i) => { ctx.fillStyle = `hsla(${(HUE + i * 50 + t * 30) % 360},100%,70%,${.6 + bands.bass * .4})`; ctx.beginPath(); ctx.ellipse(x, 707, 9, 3, 0, 0, Math.PI * 2); ctx.fill(); });
+  // fog
+  const span = VX1 - VX0 + 120, nf = Math.round(12 * span / 520);
+  for (let i = 0; i < nf; i++) {
+    const x = ((i * 53 + t * (10 + i * 1.5) * (i % 2 ? 1 : -1)) % span + span) % span + VX0 - 60;
+    const y = 640 + (i % 3) * 30 + Math.sin(t * .8 + i) * 8, r = 80 + (i % 4) * 18 + bands.bass * 20;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const c = i % 3 ? [230, 230, 245] : hz;
+    g.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${0.14 + bands.bass * 0.12 + beat * .08})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+}
 
+const VINES = [[0, 120, 1], [400, 200, -1], [0, 470, 1], [400, 520, -1], [0, 300, 1], [400, 380, -1]];
+function drawVines(t) {
+  VINES.forEach(([x0, y0, dir], i) => {
+    x0 = dir > 0 ? VX0 : VX1;
+    const len = 90 + bands.vol * 140 + Math.sin(t * .7 + i) * 25;
+    ctx.strokeStyle = '#0a2a10'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x0, y0);
+    const pts = [];
+    for (let j = 1; j <= 14; j++) { const p = j / 14, x = x0 + dir * len * p, y = y0 + Math.sin(p * 7 + t * 2.4 + i) * 18 * (0.5 + bands.bass); pts.push([x, y, p]); ctx.lineTo(x, y); }
+    ctx.stroke();
+    pts.forEach(([x, y, p], j) => { if (j % 2) return;
+      ctx.fillStyle = j % 4 ? '#1f6b2a' : '#38a83a'; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 3 + j + i) * .6 + (j % 4 ? 1 : -1));
+      ctx.beginPath(); ctx.ellipse(8, 0, 10 * (1 - p * .4), 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); });
+  });
+}
+const flies = [];
+function drawFlies(t) {
+  if (beat > .9) for (let i = 0; i < 18; i++) flies.push({ x: VX0 + Math.random() * (VX1 - VX0), y: 120 + Math.random() * 600, vx: (Math.random() - .5) * 2, vy: -Math.random() * 1.5, life: 1, h: Math.random() * 120 + 60 });
+  if (flies.length > 220) flies.splice(0, flies.length - 220);
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = flies.length - 1; i >= 0; i--) { const f = flies[i];
+    f.x += f.vx + Math.sin(t * 3 + i) * .6; f.y += f.vy; f.life -= .008;
+    if (f.life <= 0) { flies.splice(i, 1); continue; }
+    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 9);
+    g.addColorStop(0, `hsla(${f.h},100%,70%,${f.life})`); g.addColorStop(1, 'hsla(0,0%,0%,0)');
+    ctx.fillStyle = g; ctx.fillRect(f.x - 9, f.y - 9, 18, 18); }
+  ctx.globalCompositeOperation = 'source-over';
+}
+const EYES = [[30, 230], [372, 260], [22, 610], [380, 640]];
+function drawEyes(t) {
+  EYES.forEach(([x, y], i) => {
+    if (WIDE) x = x < 200 ? VX0 + 30 + (i % 2) * 60 : VX1 - 30 - (i % 2) * 60;
+    const blink = (Math.sin(t * .9 + i * 2.3) > .96) ? .1 : 1, open = (2.5 + beat * 3) * blink;
+    ctx.fillStyle = `hsla(${(HUE + 200 + i * 40) % 360},100%,65%,${.7 + beat * .3})`; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.ellipse(x - 8, y, 6, open, 0, 0, Math.PI * 2); ctx.ellipse(x + 8, y, 6, open, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#000'; ctx.fillRect(x - 9, y - open, 2, open * 2); ctx.fillRect(x + 7, y - open, 2, open * 2);
+  });
+}
+const echo = document.createElement('canvas'), tmp = document.createElement('canvas');
+let kal = 0, lastKalBeat = -1;
+function postFX(t) {
+  const w = cv.width, h = cv.height;
+  if (echo.width !== w || echo.height !== h) { echo.width = tmp.width = w; echo.height = tmp.height = h; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // feedback tunnel: last frame zoomed + twisted, kept wherever it's brighter
+  ctx.save(); ctx.globalCompositeOperation = 'lighten'; ctx.globalAlpha = beat > 0.8 ? (beat - 0.8) * 1.2 : 0;
+  ctx.translate(w / 2, h * .48); const z = 1.015 + beat * .03; ctx.scale(z, z); ctx.rotate(Math.sin(t * .5) * .02 + beat * .03 * (palette ? 1 : -1));
+  ctx.drawImage(echo, -w / 2, -h * .48); ctx.restore();
+  // liquid warp on the bass
+  const tc = tmp.getContext('2d'); tc.clearRect(0, 0, w, h); tc.drawImage(cv, 0, 0);
+  const amp = (beat > 0.8 ? (beat - 0.8) * 15 : 0) * dpr, strips = 60, sh = Math.ceil(h / strips);
+  for (let i = 0; i < strips; i++) { const y = i * sh; ctx.drawImage(tmp, 0, y, w, sh, Math.sin(i * .35 + t * 4) * amp, y, w, sh); }
+  // twin kaleidoscope: every 16 beats, or when someone taps
+  if (beatCount % 64 === 0 && beatCount !== lastKalBeat && beatCount > 0) { lastKalBeat = beatCount; kal = 1; }
+  if (kal > 0.02) {
+    tc.clearRect(0, 0, w, h); tc.drawImage(cv, 0, 0);
+    const cx = w / 2, cy = h * .45, n = 8, r = Math.hypot(w, h);
+    ctx.save(); ctx.globalAlpha = Math.min(1, kal * 1.4);
+    for (let i = 0; i < n; i++) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(i * Math.PI * 2 / n + t * .4); if (i % 2) ctx.scale(1, -1);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, 0, Math.PI * 2 / n + .01); ctx.closePath(); ctx.clip();
+      ctx.drawImage(tmp, -cx, -cy * (0.8 + Math.sin(t) * .2)); ctx.restore();
+    }
+    ctx.restore(); kal *= 0.9;
+  }
+  echo.getContext('2d').clearRect(0, 0, w, h); echo.getContext('2d').drawImage(cv, 0, 0);
+  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+}
+
+
+// ---- touch: every part of the stage reacts differently ----
+const ripples = [], trail = [];
+let hype = 0, hypeFlash = 0, signFlash = 0, rewind = 0, laserBoost = 0;
+const toV = e => { const lx = ROT < 0 ? e.clientY : ROT > 0 ? innerHeight - e.clientY : e.clientX, ly = ROT < 0 ? innerWidth - e.clientX : ROT > 0 ? e.clientX : e.clientY; return camInv((lx - ox) / s, (ly - oy) / s); };
+function burst(x, y, n, hue) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 1 + Math.random() * 3; flies.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, h: hue ?? Math.random() * 360 }); } }
+const P = new Map();
+const G = { mode: null, label: '', labelT: 0, b: null };
+let filt = 0, xf = 0, zoom = 1, zoomC = [200, 400], build = 0, speed = 1, lastTapT = 0, pinch0 = 1, laserAng = 0, dropFlash = 0;
+function targetAt(x, y) {
+  if (WIDE ? (y > 140 && y < 215 && Math.abs(x - 200) < 240) : (y > 155 && y < 210)) return { kind: 'sign' };
+  if (Math.abs(x - 200) < 75 && y > 360 && y < 705) return { kind: 'mc' };
+  const b = [...boards].reverse().find(b => Math.abs(x - b.x) < b.w / 2 && y > b.y - b.h / 2 && y < b.y - b.h * 0.12); if (b) return { kind: 'board', b };
+  return { kind: 'none' };
+}
+function say(txt) { G.label = txt; G.labelT = 1; }
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  const [x, y] = toV(e);
+  P.set(e.pointerId, { x0: x, y0: y, x, y, t0: performance.now(), target: targetAt(x, y) });
+  if (P.size === 2) { const [a, b] = [...P.values()]; pinch0 = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) / zoom; zoomC = [(a.x + b.x) / 2, (a.y + b.y) / 2]; G.mode = 'pinch'; build = 0; }
+  else if (P.size === 1) G.mode = null;
+});
+cv.addEventListener('pointermove', e => {
+  const p = P.get(e.pointerId); if (!p) return;
+  const [x, y] = toV(e); const dx = x - p.x, dy = y - p.y; p.x = x; p.y = y;
+  if (G.mode === 'pinch') { if (P.size < 2) return; const [a, b] = [...P.values()];
+    zoom = Math.max(.7, Math.min(2.4, Math.hypot(a.x - b.x, a.y - b.y) / pinch0)); say('ZOOM ' + zoom.toFixed(1) + '×'); return; }
+  if (!G.mode) {
+    const tx = x - p.x0, ty = y - p.y0; if (Math.hypot(tx, ty) < 14) return;
+    const k = p.target.kind;
+    G.mode = k === 'mc' ? 'scratch' : k === 'board' ? 'grab' : Math.abs(tx) > Math.abs(ty) ? 'xfade' : 'filter';
+    if (G.mode === 'grab') G.b = p.target.b;
+    if (G.mode === 'scratch') scratchBegin();
+  }
+  if (G.mode === 'scratch') { scratchGrain(dx); plat += dx * 0.06; rewind = 0; laserBoost = Math.max(laserBoost, .8); laserAng = Math.max(-1, Math.min(1, (x - 200) / 160)); say('STUTTER'); }
+  else if (G.mode === 'grab') { G.b.ox = x - p.x0; G.b.oy = y - p.y0; G.b.fv = dx; say('SURF IT'); }
+  else if (G.mode === 'xfade') { xf = Math.max(-1, Math.min(1, xf + dx / 110)); say('FUZZ ' + Math.round(Math.abs(xf) * 100) + '%'); }
+  else if (G.mode === 'filter') { filt = Math.max(-1, Math.min(1, filt - dy / 150)); say(filt >= 0 ? 'HIGH-PASS ▲ ' + Math.round(filt * 100) + '%' : 'LOW-PASS ▼ ' + Math.round(-filt * 100) + '%'); }
+});
+function endPointer(e) {
+  const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId);
+  if (G.mode === 'pinch') { if (!P.size) G.mode = null; return; }
+  const dur = performance.now() - p.t0;
+  if (G.mode === 'scratch') scratchEnd();
+  if (G.mode === 'hold') { if (build > .2) drop(); }
+  else if (G.mode === 'grab' && G.b) { G.b.spin = 1; G.b.spinDir = Math.sign(G.b.fv || 1); burst(p.x, p.y, 16, 140); }
+  else if (!G.mode && dur < 400) tap(p.x, p.y, p.target);
+  build = 0;
+  if (!P.size) G.mode = null;
+}
+addEventListener('pointerup', endPointer); addEventListener('pointercancel', endPointer);
+function drop() { kal = 1; laserBoost = 1; beat = 1; dropFlash = 1; burst(200, 420, 90); say('DROP!'); }
+function tap(x, y, tg) {
+  ripples.push({ x, y, r: 0, life: 1, h: (HUE + Math.random() * 120) % 360 });
+  burst(x, y, 14);
+  hype = Math.min(1, hype + 0.09);
+  const now = performance.now();
+  if (tg.kind === 'sign') { signFlash = 1; reshuffle(); }
+  else if (tg.kind === 'mc') { mcJump = 1; laserBoost = 1; spinback(); burst(200, 400, 30, 330); say(musicOn ? 'TAPE STOP!' : 'OI!'); }
+  else if (tg.kind === 'board') { tg.b.spin = 1; tg.b.spinDir = 1; }
+  else if (now - lastTapT < 320) { palette ^= 1; say('FLIP'); }
+  lastTapT = now;
+  if (hype >= 1) { hype = 0; hypeFlash = 1; kal = 1; laserBoost = 1; burst(200, 400, 80); }
+}
+function gestureTick() {
+  const now = performance.now();
+  if (P.size === 1 && (!G.mode || G.mode === 'hold')) {
+    const p = [...P.values()][0];
+    if (Math.hypot(p.x - p.x0, p.y - p.y0) < 14 && now - p.t0 > 450) {
+      G.mode = 'hold'; build = Math.min(1, (now - p.t0 - 450) / 2500);
+      say(build < 1 ? 'BUILDING… LET GO TO DROP' : 'LET GO!');
+    }
+  }
+  if (!P.size) { filt *= 0.9; zoom += (1 - zoom) * .12; xf *= 0.97; }
+  boards.forEach(b => { if (!(G.mode === 'grab' && G.b === b)) { b.ox = (b.ox || 0) * .85; b.oy = (b.oy || 0) * .85; } });
+  speed = 1 + build * 1.5 + filt * 0.5;
+  if (musicOn && hpF) {
+    const now = actx.currentTime;
+    hpF.frequency.setTargetAtTime(filt > 0 ? 20 * Math.pow(160, filt) : 20, now, .03);
+    lpF.frequency.setTargetAtTime(filt < 0 ? 20000 * Math.pow(1 / 70, -filt) : 20000, now, .03);
+    const d = Math.abs(xf); fzWet.gain.setTargetAtTime(d * .85, now, .03); fzDry.gain.setTargetAtTime(1 - d * .6, now, .03);
+  }
+  // the filter bends what the visuals "hear" (the loop is already really filtered, so only for the room mic / demo)
+  if (!musicOn && filt > 0) { bands.bass *= 1 - filt * .7; bands.low *= 1 - filt * .4; bands.high = Math.min(1, bands.high + filt * .4); }
+  if (!musicOn && filt < 0) { const f = -filt; bands.high *= 1 - f * .8; bands.mid *= 1 - f * .5; bands.bass = Math.min(1, bands.bass + f * .3); }
+  laserAng *= 0.96; dropFlash *= 0.92; G.labelT = Math.max(0, G.labelT - .012);
+}
+function drawTouch(t) {
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.save(); camApply();
+  for (let i = ripples.length - 1; i >= 0; i--) { const r = ripples[i]; r.r += 6; r.life -= .03;
+    if (r.life <= 0) { ripples.splice(i, 1); continue; }
+    ctx.strokeStyle = `hsla(${r.h},100%,65%,${r.life})`; ctx.lineWidth = 3 * r.life + 1;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 6.28); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r * .6, 0, 6.28); ctx.stroke(); }
+  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
+  // filter colour: high-pass = icy and thin, low-pass = deep and murky
+  if (filt > 0.02) { ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = `rgba(160,240,255,${filt * .35})`; ctx.fillRect(VX0 - 10, -300, VX1 - VX0 + 20, 1400); }
+  if (filt < -0.02) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(20,70,90,${-filt * .75})`; ctx.fillRect(VX0 - 10, -300, VX1 - VX0 + 20, 1400); }
+  ctx.globalCompositeOperation = 'source-over';
+  if (build > 0) { ctx.fillStyle = `rgba(255,255,255,${build * build * .3})`; ctx.fillRect(VX0 - 10, -300, VX1 - VX0 + 20, 1400); }
+  if (dropFlash > 0.02) { ctx.fillStyle = `rgba(255,255,255,${dropFlash * .6})`; ctx.fillRect(VX0 - 10, -300, VX1 - VX0 + 20, 1400); }
+  // hold ring round the finger
+  if (G.mode === 'hold' && P.size) { const p = [...P.values()][0]; ctx.save(); camApply();
+    ctx.strokeStyle = `hsl(${(t * 300) % 360},100%,65%)`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p.x, p.y, 36 + build * 10, -Math.PI / 2, -Math.PI / 2 + build * Math.PI * 2); ctx.stroke(); ctx.restore(); }
+  // gesture label
+  if (G.labelT > 0.02) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, G.labelT * 2); ctx.font = '900 24px Impact,sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 5; ctx.strokeStyle = '#0b0b08'; ctx.fillStyle = '#f2f0e6';
+    ctx.strokeText(G.label, 200, 262); ctx.fillText(G.label, 200, 262); ctx.restore();
+  }
+  // hype meter
+  hype = Math.max(0, hype - 0.0025);
+  if (hype > 0.02) {
+    ctx.fillStyle = '#ffffff22'; ctx.fillRect(100, Math.min(752, VY1 - 30), 200, 6);
+    ctx.fillStyle = `hsl(${(t * 200) % 360},100%,60%)`; ctx.fillRect(100, Math.min(752, VY1 - 30), 200 * hype, 6);
+    ctx.font = 'bold 11px "Courier New",monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#f2f0e6cc';
+    ctx.fillText('TAP FAST · HYPE ' + Math.round(hype * 100) + '%', 200, Math.min(745, VY1 - 37)); ctx.textAlign = 'start';
+  }
+  if (hypeFlash > 0.02) {
+    ctx.save(); ctx.translate(200, 300); const sc = 1 + (1 - hypeFlash) * .6; ctx.scale(sc, sc); ctx.rotate(Math.sin(t * 20) * .05);
+    ctx.globalAlpha = hypeFlash; ctx.font = '900 54px Impact,sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 6; ctx.strokeStyle = '#0b0b08'; ctx.fillStyle = `hsl(${(t * 400) % 360},100%,60%)`;
+    ctx.strokeText('TREVOR', 0, -10); ctx.fillText('TREVOR', 0, -10); ctx.strokeText('ANDREW', 0, 48); ctx.fillText('ANDREW', 0, 48);
+    ctx.restore(); hypeFlash *= 0.97;
+  }
+}
+
+
+// ---- handheld camera operator ----
+const SHOTS = [null, { f: [140, 445], z: 1.75 }, { f: [262, 435], z: 1.75 }, { f: [200, 565], z: 1.6 }, { f: [200, 300], z: 1.35 }, { f: [200, 460], z: 1.3 }];
+const cam = { x: 200, y: 400, z: 1.05, r: 0, hx: 0, hy: 0, shot: 0, lastCut: -1, since: 0 };
+let wideK = 0, punchUntil = 0, punchAt = -1, punchF = [200, 420], punchZ = 2;
+const PUNCH = [[[198, 395], 2.4], [[186, 425], 2.3], [[200, 680], 2.0], [[200, 470], 1.8]];
+function camTick(t) {
+  // one continuous, unhurried path: glide across the twins, down to the decks, up toward the sign, zooming in and out
+  const cx = (VX0 + VX1) / 2, cy = (VY0 + VY1) / 2;
+  const fx = 200 + Math.sin(t * .23) * 55 + Math.sin(t * .11 + 1) * 20;
+  const fy = 440 + Math.sin(t * .17 + 2) * 65 + Math.sin(t * .07) * 15;
+  let fz = 1.32 + Math.sin(t * .13) * .22 + Math.sin(t * .31 + 1) * .07;
+  if (!WIDE) fz = 1 + (fz - 1.03) * .25;  // upright phones: ~20-25% wider on average
+  // big moments ease out to the whole room
+  wideK += (((kal > 0.5 || dropFlash > 0.5 || hypeFlash > 0.5) ? 1 : 0) - wideK) * .05;
+  const tx = lerp(fx, cx, wideK), ty = lerp(fy, cy, wideK), tz = lerp(fz, 1.05, wideK);
+  // now and then: a quick punch-in on a face or the decks, ~1.5 s, then back to the two-shot
+  if (beatCount > 0 && beatCount % 16 === 8 && beatCount !== punchAt && wideK < .1) {
+    punchAt = beatCount;
+    if (Math.random() < .65) { const [f, z] = PUNCH[Math.floor(Math.random() * PUNCH.length)]; punchF = f; punchZ = WIDE ? z : z * .75; punchUntil = t + 1.5; }
+  }
+  const punching = t < punchUntil;
+  const ease = punching ? .12 : .08;
+  cam.x += ((punching ? punchF[0] : tx) - cam.x) * ease; cam.y += ((punching ? punchF[1] : ty) - cam.y) * ease;
+  cam.z += ((punching ? punchZ : tz) + beat * .02 - cam.z) * ease;
+  // keep both twins fully in shot (raised hands to feet), whatever the drift and zoom
+  const BB = [108, WIDE ? 150 : 330, 292, 712], M = 16;  // sideways: keep the sign in shot too
+  const vw = VX1 - VX0, vh = VY1 - VY0;
+  const zMax = Math.min(vw / (BB[2] - BB[0] + 2 * M), vh / (BB[3] - BB[1] + 2 * M)) * 0.96;
+  if (!punching) {
+    // eased, so coming back from a punch-in glides rather than snaps
+    if (cam.z > zMax) cam.z += (zMax - cam.z) * .15;
+    const hw = vw / 2 / cam.z, hh = vh / 2 / cam.z;
+    const clx = Math.min(Math.max(cam.x, BB[2] + M - hw), BB[0] - M + hw), cly = Math.min(Math.max(cam.y, BB[3] + M - hh), BB[1] - M + hh);
+    cam.x += (clx - cam.x) * .15; cam.y += (cly - cam.y) * .15;
+  }
+  // upright: never pan past the edge of the drawn room
+  if (!WIDE) { const hw = vw / 2 / cam.z, hh = vh / 2 / cam.z;
+    cam.x = Math.min(Math.max(cam.x, VX0 + hw), VX1 - hw); cam.y = Math.min(Math.max(cam.y, VY0 + hh), VY1 - hh); }
+  const hand = 1 + bands.vol * .7;
+  cam.hx = (Math.random() - .5) * Math.abs(xf) * 12 + (Math.sin(t * 1.1) * 4 + Math.sin(t * 2.9 + 1) * 1.8 + Math.sin(t * 5.3) * .6) * hand;
+  cam.hy = (Math.sin(t * 1.4 + 2) * 3 + Math.sin(t * 3.3) * 1.4) * hand + beat * 3;
+  cam.r = (Math.sin(t * .8) * .012 + Math.sin(t * 2.1) * .004) * hand;
+}
+function camApply() { const cx = (VX0 + VX1) / 2, cy = (VY0 + VY1) / 2;
+  ctx.translate(cx + cam.hx, cy + cam.hy); ctx.scale(cam.z, cam.z); ctx.rotate(cam.r); ctx.translate(-cam.x, -cam.y); }
+function camInv(x, y) { const cx = (VX0 + VX1) / 2, cy = (VY0 + VY1) / 2;
+  const dx = (x - cx - cam.hx) / cam.z, dy = (y - cy - cam.hy) / cam.z, c = Math.cos(-cam.r), sn = Math.sin(-cam.r);
+  return [dx * c - dy * sn + cam.x, dx * sn + dy * c + cam.y]; }
+let simT = 0, lastMs = 0;
 function frame(ms) {
-  const t = ms / 1000;
+  const dms = Math.min(50, ms - (lastMs || ms)); lastMs = ms; simT += dms / 1000 * speed;
+  const t = simT;
   analyse(t);
+  gestureTick();
   palMix += ((palette ? 1 : 0) - palMix) * 0.04;
+  HUE = lerp(118, 328, palMix) + Math.sin(t * .2) * 10 + beat * 12;
   const k = palMix;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const wd = mixC(k, 'wallDark');
-  ctx.fillStyle = rgb(wd); ctx.fillRect(0, 0, innerWidth, innerHeight);
+  ctx.fillStyle = rgb(wd); ctx.fillRect(0, 0, VW, VH);
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
+  if (build > 0) ctx.translate((Math.random() - .5) * build * 10, (Math.random() - .5) * build * 10);
+  camTick(t); camApply();
+  if (Math.abs(zoom - 1) > .01) { ctx.translate(zoomC[0], zoomC[1]); ctx.scale(zoom, zoom); ctx.translate(-zoomC[0], -zoomC[1]); }
 
   // wall
   const wl = mixC(k, 'wall');
   const g = ctx.createRadialGradient(200, 420, 20, 200, 420, 380);
   g.addColorStop(0, rgb(wl.map(v => Math.min(255, v * (1 + beat * .25))))); g.addColorStop(1, rgb(wd));
-  ctx.fillStyle = g; ctx.fillRect(-300, 100, 1000, 640);
+  ctx.fillStyle = g; ctx.fillRect(VX0 - 10, 100, VX1 - VX0 + 20, 640);
   // blinds
   ctx.strokeStyle = rgb(wl.map(v => Math.min(255, v * 1.15)), 0.35); ctx.lineWidth = 1;
   for (let y = 220; y < 560; y += 9) { ctx.beginPath(); ctx.moveTo(90, y); ctx.lineTo(310, y); ctx.stroke(); }
   // floor
-  ctx.fillStyle = rgb(wd.map(v => v * 1.2)); ctx.fillRect(-300, 640, 1000, 200);
+  ctx.fillStyle = rgb(wd.map(v => v * 1.2)); ctx.fillRect(VX0 - 10, 640, VX1 - VX0 + 20, 200);
 
   drawTags(t);
   drawJungle(t, false);
+  drawEyes(t);
   drawCeiling(t, k);
   drawSign(t);
+  for (let i = 5; i < boards.length; i++) drawBoard(boards[i], t, k);
   [0, 1, 2].forEach(i => drawBoard(boards[i], t, k));
   drawMovers(t, k);
   [3, 4].forEach(i => drawBoard(boards[i], t, k));
   drawWashes();
-  drawRug(t, k);
-  drawMC(t);
+  drawVines(t);
+  drawStage(t, k);
+  drawFloor(t, k);
 
   // haze
   ctx.globalCompositeOperation = 'lighter';
   const hz = mixC(k, 'haze');
   const hg = ctx.createRadialGradient(200, 480, 10, 200, 480, 320);
   hg.addColorStop(0, rgb(hz, 0.10 + bands.vol * .15 + beat * .12)); hg.addColorStop(1, rgb(hz, 0));
-  ctx.fillStyle = hg; ctx.fillRect(-300, 0, 1000, 800);
+  ctx.fillStyle = hg; ctx.fillRect(VX0 - 10, 0, VX1 - VX0 + 20, 800);
   ctx.globalCompositeOperation = 'source-over';
 
   drawCrowd(t);
   drawJungle(t, true);
+  drawFlies(t);
+  postFX(t);
+  drawTouch(t);
 
   // xerox grain + scanlines + glitch slices on the hits
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 0.13; ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.04; ctx.globalCompositeOperation = 'overlay';
   const pat = ctx.createPattern(grain, 'repeat'); ctx.translate(Math.random() * 256 | 0, Math.random() * 256 | 0);
   ctx.fillStyle = pat; ctx.fillRect(-256, -256, cv.width + 512, cv.height + 512);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.fillStyle = 'rgba(0,0,0,0.12)'; for (let y = 0; y < cv.height; y += 4 * dpr) ctx.fillRect(0, y, cv.width, dpr);
-  if (beat > 0.55) {
-    for (let n = 0; n < 4; n++) {
+  if (beat > 0.95) {
+    for (let n = 0; n < 1; n++) {
       const y = Math.random() * cv.height | 0, h = (8 + Math.random() * 40) * dpr | 0, dx = ((Math.random() - .5) * 50 * beat * dpr) | 0;
       ctx.drawImage(cv, 0, y, cv.width, h, dx, y, cv.width, h);
     }
-    if (Math.random() < .35) { ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = 'rgba(182,255,46,0.25)'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
+    if (false) { ctx.globalCompositeOperation = 'difference'; ctx.fillStyle = 'rgba(182,255,46,0.25)'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.globalCompositeOperation = 'source-over'; }
   }
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * ox, dpr * oy);
 
   // level meter (so people can see it's listening)
-  ctx.fillStyle = '#ffffff22'; ctx.fillRect(130, 790, 140, 3);
-  ctx.fillStyle = palette ? '#ff2e93' : '#b6ff2e'; ctx.fillRect(130, 790, 140 * Math.min(1, bands.vol + beat * .3), 3);
-  if (mode === 'demo') { ctx.fillStyle = '#f2f0e699'; ctx.font = '11px "Courier New",monospace'; ctx.textAlign = 'center'; ctx.fillText('demo beat', 200, 780); ctx.textAlign = 'start'; }
+  ctx.fillStyle = '#ffffff22'; ctx.fillRect(130, Math.min(790, VY1 - 8), 140, 3);
+  ctx.fillStyle = palette ? '#ff2e93' : '#b6ff2e'; ctx.fillRect(130, Math.min(790, VY1 - 8), 140 * Math.min(1, bands.vol + beat * .3), 3);
+  if (mode === 'demo' || musicOn) { ctx.fillStyle = '#f2f0e699'; ctx.font = '11px "Courier New",monospace'; ctx.textAlign = 'center'; ctx.fillText(musicOn ? '♪ loop' : 'demo beat', 200, Math.min(780, VY1 - 14)); ctx.textAlign = 'start'; }
 
   requestAnimationFrame(frame);
 }
@@ -482,13 +996,41 @@ function frame(ms) {
 async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
 
-const startEl = document.getElementById('start'), msg = document.getElementById('msg');
-function begin() { startEl.style.display = 'none'; keepAwake(); requestAnimationFrame(frame); }
+const startEl = document.getElementById('start'), msg = document.getElementById('msg'), loopBtn = document.getElementById('loopbtn');
+
+function goFull() { const d = document.documentElement; try { (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d)?.catch?.(() => {}); } catch (_) {} }
+const isIOS = /iPhone|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+if (isIOS && !standalone) { const f = document.getElementById('fsh'); f.innerHTML = 'FULL SCREEN ON iPHONE: tap <b>Share ⬆</b> then <b>Add to Home Screen</b>, then open it from the new icon.'; f.style.display = 'block'; }
+function begin() { goFull(); loopBtn.style.display = 'block'; startEl.style.display = 'none'; keepAwake(); requestAnimationFrame(frame); }
 document.getElementById('go').onclick = async () => {
-  try { await startMic(); begin(); }
+  goFull(); const mp = askMotion();
+  try { await startMic(); await mp; begin(); }
   catch (e) { msg.textContent = 'Mic not available (' + (e.name || 'blocked') + '). Allow the microphone in Safari, or try the demo.'; }
 };
-document.getElementById('demo').onclick = () => { mode = 'demo'; begin(); };
+// ---- self-update: home-screen apps never refresh on their own, so check version.json
+const BUILD = '20261209-131426';
+let newV = null;
+const goNew = () => location.replace(location.pathname + '?v=' + newV);
+document.getElementById('updbtn').onclick = goNew;
+async function checkUpdate() {
+  try {
+    const j = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (j.v && j.v !== BUILD && new URLSearchParams(location.search).get('v') !== j.v) { newV = j.v; if (startEl.style.display !== 'none') goNew(); else document.getElementById('updbtn').style.display = 'block'; }
+  } catch (_) {}
+}
+checkUpdate(); setInterval(checkUpdate, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+// the loop is pre-built (loop.m4a); fetch + decode it as soon as the page opens. Build it on the phone only if that fails.
+const LOOP_LEN = 44 * 4 * 60 / 176;
+function loadLoop() {
+  return fetch('loop.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+    .then(ab => { const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, oc = new OC(1, 1, 44100);
+      return new Promise((res, rej) => { const p = oc.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); });
+}
+rendering = loadLoop().catch(() => renderLoop()).then(b => (loopBuf = b));
+document.getElementById('music').onclick = () => { goFull(); askMotion(); begin(); musicStart(); };
+loopBtn.onclick = () => { if (musicOn) musicStop(); else musicStart(); };
+document.getElementById('demo').onclick = () => { askMotion(); mode = 'demo'; begin(); };
 })();
 </script>
 </body>

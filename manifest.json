@@ -1,0 +1,10 @@
+{
+  "name": "Trevor Andrew · Surf Club Haus",
+  "short_name": "Trevor Andrew",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0b0b08",
+  "theme_color": "#0b0b08"
+}
